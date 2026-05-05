@@ -16,6 +16,8 @@ services:
   server:
     build:
       context: ./server
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?sslmode=disable
     ports:
       - "8080:8080"
     depends_on:

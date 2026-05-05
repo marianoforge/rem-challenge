@@ -2,6 +2,7 @@ package candidate
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -14,34 +15,36 @@ import (
 )
 
 type Handler struct {
-	log *slog.Logger
-	db  *Database
-	mux *http.ServeMux
+	log  *slog.Logger
+	repo Repository
+	mux  *http.ServeMux
 }
 
-func NewHandler(log *slog.Logger, db *Database) *Handler {
-	handler := &Handler{
-		log: log,
-		db:  db,
-		mux: http.NewServeMux(),
+func NewHandler(log *slog.Logger, repo Repository) *Handler {
+	h := &Handler{
+		log:  log,
+		repo: repo,
+		mux:  http.NewServeMux(),
 	}
 
-	handler.mux.HandleFunc("GET /candidates", handler.List)
-	handler.mux.HandleFunc("POST /candidates", handler.Create)
-	handler.mux.HandleFunc("PATCH /candidates/{id}", handler.Update)
-	handler.mux.HandleFunc("GET /candidates/{id}", handler.Get)
+	h.mux.HandleFunc("GET /candidates", h.List)
+	h.mux.HandleFunc("POST /candidates", h.Create)
+	h.mux.HandleFunc("PATCH /candidates/{id}", h.Update)
+	h.mux.HandleFunc("GET /candidates/{id}", h.Get)
 
-	return handler
+	return h
 }
 
 type ListResponse struct {
 	Total      int          `json:"total"`
 	Candidates []*Candidate `json:"candidates"`
-	Pagination struct {
-		PerPage    int `json:"per_page"`
-		Page       int `json:"page"`
-		TotalPages int `json:"total_pages"`
-	}
+	Pagination pagination   `json:"pagination"`
+}
+
+type pagination struct {
+	PerPage    int `json:"per_page"`
+	Page       int `json:"page"`
+	TotalPages int `json:"total_pages"`
 }
 
 const perPage = 25
@@ -52,26 +55,23 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		page = 1
 	}
 
-	result := []*Candidate{}
-	candidates := h.db.All()
-	from, to := (page-1)*perPage, page*perPage
-	if from < len(candidates)-1 {
-		if to <= len(candidates) {
-			result = candidates[from:to]
-		} else {
-			result = candidates[from:]
-		}
+	candidates, total, err := h.repo.List(r.Context(), page, perPage)
+	if err != nil {
+		h.error(w, http.StatusInternalServerError, err)
+		return
 	}
 
-	resp := ListResponse{
-		Total:      len(candidates),
-		Candidates: result,
-	}
-	resp.Pagination.Page = page
-	resp.Pagination.PerPage = perPage
-	resp.Pagination.TotalPages = int(math.Ceil(float64(len(candidates)) / float64(perPage)))
+	totalPages := int(math.Ceil(float64(total) / float64(perPage)))
 
-	h.ok(w, http.StatusOK, resp)
+	h.ok(w, http.StatusOK, ListResponse{
+		Total:      total,
+		Candidates: candidates,
+		Pagination: pagination{
+			PerPage:    perPage,
+			Page:       page,
+			TotalPages: totalPages,
+		},
+	})
 }
 
 type CreateRequest struct {
@@ -88,28 +88,23 @@ var emailRegex = regexp.MustCompile(`^.+@.+\..+$`)
 func (r CreateRequest) Validate() []error {
 	var errs []error
 
-	if len(strings.TrimSpace(r.FirstName)) == 0 {
+	if strings.TrimSpace(r.FirstName) == "" {
 		errs = append(errs, fmt.Errorf("first_name is empty"))
 	}
-
-	if len(strings.TrimSpace(r.LastName)) == 0 {
+	if strings.TrimSpace(r.LastName) == "" {
 		errs = append(errs, fmt.Errorf("last_name is empty"))
 	}
-
-	if len(strings.TrimSpace(r.Phone)) == 0 {
+	if strings.TrimSpace(r.Phone) == "" {
 		errs = append(errs, fmt.Errorf("phone is empty"))
 	}
-
-	if len(strings.TrimSpace(r.Picture)) == 0 {
+	if strings.TrimSpace(r.Picture) == "" {
 		errs = append(errs, fmt.Errorf("picture is empty"))
 	}
-
 	if !emailRegex.MatchString(r.Email) {
 		errs = append(errs, fmt.Errorf("email is invalid"))
 	}
-
 	for i, s := range r.Skills {
-		if len(strings.TrimSpace(s)) == 0 {
+		if strings.TrimSpace(s) == "" {
 			errs = append(errs, fmt.Errorf("skills[%d] is empty", i))
 		}
 	}
@@ -140,22 +135,25 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := h.db.FindByEmail(req.Email); err == nil {
+	if _, err := h.repo.FindByEmail(r.Context(), req.Email); err == nil {
 		h.error(w, http.StatusBadRequest, fmt.Errorf("email already exists"))
 		return
 	}
 
-	candidate := req.ToCandidate()
-	h.db.Create(candidate)
+	created, err := h.repo.Create(r.Context(), req.ToCandidate())
+	if err != nil {
+		h.error(w, http.StatusInternalServerError, err)
+		return
+	}
 
-	h.ok(w, http.StatusCreated, candidate)
+	h.ok(w, http.StatusCreated, created)
 }
 
 type UpdateRequest = CreateRequest
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	if _, err := h.db.FindByID(id); err != nil {
+	if _, err := h.repo.GetByID(r.Context(), id); err != nil {
 		h.error(w, http.StatusNotFound, err)
 		return
 	}
@@ -171,15 +169,21 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	found, err := h.db.FindByEmail(req.Email)
-	if err == nil && found.ID != id {
+	existing, err := h.repo.FindByEmail(r.Context(), req.Email)
+	if err == nil && existing.ID != id {
 		h.error(w, http.StatusBadRequest, fmt.Errorf("email already exists"))
 		return
 	}
 
-	updated := req.ToCandidate()
-	updated.ID = id
-	if err := h.db.Update(updated); err != nil {
+	toUpdate := req.ToCandidate()
+	toUpdate.ID = id
+
+	updated, err := h.repo.Update(r.Context(), toUpdate)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			h.error(w, http.StatusNotFound, err)
+			return
+		}
 		h.error(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -189,7 +193,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	candidate, err := h.db.FindByID(id)
+	candidate, err := h.repo.GetByID(r.Context(), id)
 	if err != nil {
 		h.error(w, http.StatusNotFound, err)
 		return
@@ -208,7 +212,6 @@ func (h *Handler) ok(w http.ResponseWriter, status int, data any) {
 		h.log.Error("could not marshal ok response", slog.String("err", err.Error()))
 		return
 	}
-
 	if _, err := w.Write(resp); err != nil {
 		h.log.Error("could not write ok response", slog.String("err", err.Error()))
 	}
@@ -220,7 +223,6 @@ func (h *Handler) error(w http.ResponseWriter, status int, errs ...error) {
 		h.log.Error("could not marshal error response", slog.String("err", err.Error()))
 		return
 	}
-
 	if _, err := w.Write(resp); err != nil {
 		h.log.Error("could not write error response", slog.String("err", err.Error()))
 	}

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/remotely-works/frontend-challenge/server/internal/candidate"
+	"github.com/remotely-works/frontend-challenge/server/internal/config"
+	"github.com/remotely-works/frontend-challenge/server/internal/db"
 	"github.com/rs/cors"
 )
 
@@ -18,11 +20,21 @@ func main() {
 	defer cancel()
 
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	db, err := candidate.ReadDatabase()
+	cfg := config.Load()
+
+	pool, err := db.NewPool(ctx, cfg.DatabaseURL)
 	if err != nil {
-		log.Error("could not read db", slog.String("err", err.Error()))
+		log.Error("could not connect to db", slog.String("err", err.Error()))
 		os.Exit(1)
 	}
+	defer pool.Close()
+
+	if err := db.Migrate(ctx, pool); err != nil {
+		log.Error("could not migrate db", slog.String("err", err.Error()))
+		os.Exit(1)
+	}
+
+	repo := candidate.NewPgRepository(pool)
 
 	c := cors.New(cors.Options{
 		AllowedOrigins: []string{"*"},
@@ -31,13 +43,13 @@ func main() {
 	})
 
 	s := &http.Server{
-		Addr:    ":8080",
-		Handler: c.Handler(candidate.NewHandler(log, db)),
+		Addr:    ":" + cfg.Port,
+		Handler: c.Handler(candidate.NewHandler(log, repo)),
 	}
 
 	done := make(chan struct{})
 	go func() {
-		log.Info("listenning on :8080")
+		log.Info("listenning on :" + cfg.Port)
 		if err := s.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Error("error running server", slog.String("err", err.Error()))
 		}
