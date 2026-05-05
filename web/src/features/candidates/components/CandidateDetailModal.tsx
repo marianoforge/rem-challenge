@@ -1,29 +1,56 @@
 import { useState } from 'react'
-import { Mail, Pencil, Phone } from 'lucide-react'
+import { toast } from 'sonner'
+import { Mail, Pencil, Phone, Trash2 } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { EditCandidateModal } from './CandidateFormModal'
+import { useDeleteCandidate } from '../hooks/useDeleteCandidate'
 import type { Candidate } from '../types'
 
 interface CandidateDetailModalProps {
   candidate: Candidate | null
   onOpenChange: (open: boolean) => void
+  onUpdated?: (candidate: Candidate) => void
 }
 
 function initials(first: string, last: string) {
   return `${first?.[0] ?? ''}${last?.[0] ?? ''}`.toUpperCase()
 }
 
-export function CandidateDetailModal({ candidate, onOpenChange }: CandidateDetailModalProps) {
+export function CandidateDetailModal({
+  candidate,
+  onOpenChange,
+  onUpdated,
+}: CandidateDetailModalProps) {
   const [editOpen, setEditOpen] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const { mutate: deleteMutate, isPending: isDeleting } = useDeleteCandidate()
+
+  function handleDelete() {
+    if (!candidate) return
+    deleteMutate(candidate.id, {
+      onSuccess: () => {
+        toast.success(`${candidate.first_name} ${candidate.last_name} was deleted`)
+        setConfirmOpen(false)
+        onOpenChange(false)
+      },
+      onError: () => {
+        toast.error('Could not delete candidate. Please try again.')
+      },
+    })
+  }
 
   return (
     <>
-      <Dialog open={candidate !== null && !editOpen} onOpenChange={onOpenChange}>
+      <Dialog
+        open={candidate !== null && !editOpen && !confirmOpen}
+        onOpenChange={onOpenChange}
+      >
         <DialogContent
-          className="sm:max-w-md p-0 overflow-hidden"
+          className="sm:max-w-md p-0 overflow-hidden [&>[data-slot=dialog-close]]:text-white [&>[data-slot=dialog-close]]:hover:bg-white/20 [&>[data-slot=dialog-close]]:hover:text-white"
           showCloseButton
         >
           {candidate && (
@@ -93,14 +120,24 @@ export function CandidateDetailModal({ candidate, onOpenChange }: CandidateDetai
                   </div>
                 )}
 
-                <Button
-                  variant="outline"
-                  className="mt-6 w-full"
-                  onClick={() => setEditOpen(true)}
-                >
-                  <Pencil className="size-4" />
-                  Edit candidate
-                </Button>
+                <div className="mt-6 flex gap-2">
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => setEditOpen(true)}
+                  >
+                    <Pencil className="size-4" />
+                    Edit
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    className="flex-1"
+                    onClick={() => setConfirmOpen(true)}
+                  >
+                    <Trash2 className="size-4" />
+                    Delete
+                  </Button>
+                </div>
               </div>
             </>
           )}
@@ -112,6 +149,20 @@ export function CandidateDetailModal({ candidate, onOpenChange }: CandidateDetai
           open={editOpen}
           onOpenChange={setEditOpen}
           candidate={candidate}
+          onSuccess={onUpdated}
+        />
+      )}
+
+      {candidate && (
+        <ConfirmDialog
+          open={confirmOpen}
+          title="Delete candidate?"
+          description={`This will permanently remove ${candidate.first_name} ${candidate.last_name} and their information. This action cannot be undone.`}
+          confirmLabel="Delete"
+          destructive
+          loading={isDeleting}
+          onConfirm={handleDelete}
+          onCancel={() => setConfirmOpen(false)}
         />
       )}
     </>

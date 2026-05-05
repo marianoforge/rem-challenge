@@ -6,7 +6,7 @@ export function useCreateCandidate() {
   return useMutation({
     mutationFn: createCandidate,
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['candidates'] })
+      void queryClient.invalidateQueries({ queryKey: ['candidates', 'list'] })
     },
   })
 }

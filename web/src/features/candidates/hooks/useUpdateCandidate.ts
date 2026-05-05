@@ -7,8 +7,8 @@ export function useUpdateCandidate(id: number) {
   return useMutation({
     mutationFn: (data: FormData) => updateCandidate(id, data),
     onSuccess: (updated: Candidate) => {
-      void queryClient.invalidateQueries({ queryKey: ['candidates'] })
-      queryClient.setQueryData(['candidates', id], updated)
+      void queryClient.invalidateQueries({ queryKey: ['candidates', 'list'] })
+      queryClient.setQueryData(['candidates', 'detail', id], updated)
     },
   })
 }

@@ -3,7 +3,7 @@ import { listCandidates } from '../api'
 
 export function useCandidates(page: number) {
   return useQuery({
-    queryKey: ['candidates', page],
+    queryKey: ['candidates', 'list', page],
     queryFn: () => listCandidates(page),
     placeholderData: keepPreviousData,
   })

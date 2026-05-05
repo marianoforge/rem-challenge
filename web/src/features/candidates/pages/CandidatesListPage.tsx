@@ -99,6 +99,7 @@ export function CandidatesListPage() {
       <CandidateDetailModal
         candidate={selected}
         onOpenChange={(open) => !open && setSelected(null)}
+        onUpdated={(updated) => setSelected(updated)}
       />
     </div>
   )

@@ -3,7 +3,7 @@ import { getCandidate } from '../api'
 
 export function useCandidate(id: number) {
   return useQuery({
-    queryKey: ['candidates', id],
+    queryKey: ['candidates', 'detail', id],
     queryFn: () => getCandidate(id),
     enabled: id > 0,
   })
