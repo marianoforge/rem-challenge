@@ -104,3 +104,14 @@ func (r *pgRepository) Update(ctx context.Context, c *Candidate) (*Candidate, er
 	}
 	return updated, err
 }
+
+func (r *pgRepository) Delete(ctx context.Context, id int) error {
+	result, err := r.pool.Exec(ctx, `DELETE FROM candidates WHERE id = $1`, id)
+	if err != nil {
+		return err
+	}
+	if result.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

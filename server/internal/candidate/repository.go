@@ -8,4 +8,5 @@ type Repository interface {
 	FindByEmail(ctx context.Context, email string) (*Candidate, error)
 	Create(ctx context.Context, c *Candidate) (*Candidate, error)
 	Update(ctx context.Context, c *Candidate) (*Candidate, error)
+	Delete(ctx context.Context, id int) error
 }

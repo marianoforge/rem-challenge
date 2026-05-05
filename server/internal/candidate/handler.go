@@ -38,6 +38,7 @@ func NewHandler(log *slog.Logger, repo Repository, store storage.PictureStore, m
 	h.mux.HandleFunc("POST /candidates", h.Create)
 	h.mux.HandleFunc("PATCH /candidates/{id}", h.Update)
 	h.mux.HandleFunc("GET /candidates/{id}", h.Get)
+	h.mux.HandleFunc("DELETE /candidates/{id}", h.Delete)
 
 	return h
 }
@@ -222,6 +223,29 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.ok(w, http.StatusOK, updated)
+}
+
+func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+
+	existing, err := h.repo.GetByID(r.Context(), id)
+	if err != nil {
+		h.error(w, http.StatusNotFound, httpx.Err("not found"))
+		return
+	}
+
+	if err := h.repo.Delete(r.Context(), id); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			h.error(w, http.StatusNotFound, httpx.Err("not found"))
+			return
+		}
+		h.error(w, http.StatusInternalServerError, httpx.Err("internal server error"))
+		return
+	}
+
+	_ = h.store.Delete(r.Context(), filenameFromURL(existing.Picture))
+
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
