@@ -1,313 +1,328 @@
-# Remotely challenge
+# Candidates
 
-This challenge consists of building a very simple app for a managing candidates. There is no frontend provided, but a small in-memory backend in Go is provided. Part of the task will be changing that backend to not be in-memory anymore.
+A small full-stack application to manage a list of candidates. Built as a code challenge.
 
-### What if I do not know Go?
+- **Backend**: Go 1.22 · `net/http` (stdlib) · PostgreSQL 16 · `pgx/v5`
+- **Frontend**: React 19 · TypeScript (strict) · Vite · Tailwind CSS v4 · shadcn/ui · TanStack Query · React Hook Form + Zod
+- **Infra**: Docker Compose · multi-stage Dockerfiles · Nginx
 
-Go is fairly easy to read, but if you don't feel confident with Go you can roll your own in your preferred stack (but please, include instructions on how to run it).
+---
 
-### Setup
+## Table of contents
 
-You can set up the project with the starter or toolkit of your choosing, as long as the project works by running `npm start` on the delivered project.
+- [Features](#features)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [Architecture](#architecture)
+- [Project structure](#project-structure)
+- [API reference](#api-reference)
+- [Testing](#testing)
+- [Design decisions](#design-decisions)
+- [Available commands](#available-commands)
 
-The project **must** use **plain React** (no Next.js, Remix or any other framework). Any other stack choice, as well as the design, is left to the candidate. Do not overspend time in making it pretty, the important thing is that it works.
+---
 
-### Delivered project
+## Features
 
-The delivered project should be a git repository. Ideally, the changes will be added incrementally in different commits.
+| # | Feature | Status |
+|---|---|---|
+| 1 | Paginated candidate list (picture, name, email, skills) | ✅ |
+| 2 | Candidate detail page with its own route | ✅ |
+| 3 | Create candidate (validated form, redirects to detail) | ✅ |
+| 4 | Edit candidate (prefilled form, redirects to detail) | ✅ |
+| 5 | Persistence on PostgreSQL with embedded migrations | ✅ |
+| 6 | Delete candidate with confirmation dialog (bonus) | ✅ |
+| 7 | Unit & integration tests on both ends (bonus) | ✅ |
 
-## Challenge
+---
 
-The challenge is building a simple application to manage a list of candidates. Changes will be added iteratively through the following points. You do not need to complete all of these, but the more you complete, the better.
+## Quick start
 
-Adding tests is not mandatory, but will be a good bonus, if added.
+### Prerequisites
 
-**1. Candidate list**
+- **Docker** (for the database)
+- **Go 1.22+**
+- **Node.js 18+**
 
-The index of the app should be a list of candidates where each row shows the picture, the name, the email and the skills of the candidate. This list should be paginated, so the user can browse through all candidates.
-
-**2. Candidate detail**
-
-From the list on the index, an user should be able to go to the detail of the candidate in a separate page. This page should have its own route. In this page all the candidate data should be displayed.
-
-**3. Create candidates**
-
-On the index of the app there should be a "Create candidate" button. Upon clicking on such button, the user should see a form (whether it's a modal or a separate page is left to the candidate) with the following fields:
-
-- First name (required)
-- Last name (required)
-- Email (required, must validate it's a valid email)
-- Phone (required)
-- Picture (must be able to select a file, required)
-- Skills (multiple, optional)
-
-When the form is submitted, if the response is ok, the user should be redirected to the details page to see the newly created candidate.
-
-**4. Edit candidates**
-
-When viewing and individual candidate profile there should be a button to edit the candidate data. Upon clicking on such button, the user should see a form (whether it's a modal or a separate page is left to the candidate) with the following fields prefilled with existing data:
-
-- First name (required)
-- Last name (required)
-- Email (required, must validate it's a valid email)
-- Phone (required)
-- Picture (must be able to select a file, required)
-- Skills (multiple, optional)
-
-When the form is submitted, if the response is ok, the user should be redirected to the details page to see the updated candidate.
-
-**5. Persistence**
-
-As you may have noticed by now, the data of the candidates is stored in memory. You should change the backend to persist it on a SQL database of your choice. Feel free to make all the changes you want in logic, structure and architecture during this step.
-
-**6. (BONUS) Delete candidates**
-
-You will need to implement a `DELETE /candidates/{id}` endpoint in the server and then add a delete button (either in the list or the detail) to delete candidates. User should be asked to confirm the deletion before doing so.
-
-## Backend
-
-The backend is a very simple REST API for retrieving, updating and creating candidates.
-
-### Running the backend
-
-You can either run it with go
-
-```
-cd server && go run .
-```
-
-or with Docker using the provided dockerfile
-
-```
-cd server
-docker build -t remotely-server .
-docker run -d -p 8080:8080 --name remotely-server remotely-server
-```
-
-The backend has CORS enabled and will run on `localhost:8080`.
-
-### Endpoints
-
-#### GET /candidates
-
-Returns up to 25 candidates depending on the requested page. Accepts a `page` query parameter that must be a number.
-
-**Example response**:
-
-```json
-{
-	"status": 200,
-	"data": {
-		"total": 80,
-		"candidates": [
-			{
-				"id": 1,
-				"first_name": "John",
-				"last_name": "Doe",
-				"picture": "<data uri>",
-				"phone": "<phone>",
-				"email": "<email>",
-				"skills": ["Java", "Kotlin"]
-			}
-		],
-		"pagination": {
-			"per_page": 25,
-			"page": 1,
-			"total_pages": 4
-		}
-	}
-}
-```
-
-#### GET /candidates/{id}
-
-Returns the requested candidate by ID.
-
-**Example response**:
-
-```
-{
-	"status": 200,
-	"data": {
-		"id": 1,
-		"first_name": "John",
-		"last_name": "Doe",
-		"picture": "<data uri>",
-		"phone": "<phone>",
-		"email": "<email>",
-		"skills": ["Java", "Kotlin"]
-	}
-}
-```
-
-**Example response if not found**:
-
-```
-{
-	"status": 404,
-	"errors": ["not found"]
-}
-```
-
-#### POST /candidates
-
-Creates a new candidate on the database. **NOTE**: changes are ephemeral, if the server restarts, the changes are lost.
-
-Expects a JSON body with the following shape:
-
-```
-{
-	"first_name": "John",
-	"last_name": "Doe",
-	"picture": "<data uri>",
-	"phone": "<phone>",
-	"email": "<email>",
-	"skills": ["Java", "Kotlin"]
-}
-```
-
-**Example response**:
-
-```
-{
-	"status": 201,
-	"data": {
-		"id": 1,
-		"first_name": "John",
-		"last_name": "Doe",
-		"picture": "<data uri>",
-		"phone": "<phone>",
-		"email": "<email>",
-		"skills": ["Java", "Kotlin"]
-	}
-}
-```
-
-**Example response if there are errors**:
-
-```
-{
-	"status": 400,
-	"errors": ["first_name is not valid", "last_name is not valid]
-}
-```
-
-## Monorepo bootstrap (WIP)
-
-This repository now includes a root `docker-compose.yml` as a scaffold for the final architecture.
-
-### Quick start with Docker Compose
-
-1. Create env file from template:
+### Run everything locally with one command
 
 ```bash
+git clone <repo>
+cd code-challenge
 cp .env.example .env
+npm install
+npm start
 ```
 
-2. Start services:
+`npm start` boots PostgreSQL in Docker, the Go backend, and the Vite dev server in parallel.
+
+| Service  | URL                     |
+|----------|-------------------------|
+| Frontend | http://localhost:5173   |
+| Backend  | http://localhost:8080   |
+| Database | `localhost:5433`        |
+
+### Or run everything in Docker
 
 ```bash
-docker compose up --build
+make up
 ```
 
-3. Backend remains available at:
+Builds and runs the full stack (db + server + web behind Nginx). The frontend is served on http://localhost.
 
-```text
-http://localhost:8080
-```
+---
 
-At this stage, `server` behavior is unchanged from the original challenge and still runs with in-memory data. The `db` service is included as part of the incremental migration plan.
+## Configuration
 
-#### PATCH /candidates/{id}
+All configuration is done through environment variables. Copy `.env.example` to `.env` and adjust as needed.
 
-Updates the candidate with the given id. **NOTE**: changes are ephemeral, if the server restarts, the changes are lost.
+| Variable            | Default                                                              | Description                          |
+|---------------------|----------------------------------------------------------------------|--------------------------------------|
+| `POSTGRES_DB`       | `candidates`                                                         | Postgres database name               |
+| `POSTGRES_USER`     | `postgres`                                                           | Postgres user                        |
+| `POSTGRES_PASSWORD` | `postgres`                                                           | Postgres password                    |
+| `DATABASE_URL`      | `postgres://postgres:postgres@localhost:5433/candidates?sslmode=disable` | Full connection string               |
+| `UPLOADS_DIR`       | `./uploads`                                                          | Where the API stores picture files   |
+| `PUBLIC_BASE_URL`   | `http://localhost:8080`                                              | Base URL used to build picture URLs  |
+| `MAX_UPLOAD_BYTES`  | `10485760` (10 MB)                                                   | Maximum picture size                 |
 
-Expects a JSON body with the following shape:
+> **Note**: `.env` is gitignored. Only `.env.example` is committed. New developers run `cp .env.example .env` after cloning.
 
-```
-{
-	"first_name": "John",
-	"last_name": "Doe",
-	"picture": "<data uri>",
-	"phone": "<phone>",
-	"email": "<email>",
-	"skills": ["Java", "Kotlin"]
-}
-```
+---
 
-**Example response**:
+## Architecture
 
-```
-{
-	"status": 200,
-	"data": {
-		"id": 1,
-		"first_name": "John",
-		"last_name": "Doe",
-		"picture": "<data uri>",
-		"phone": "<phone>",
-		"email": "<email>",
-		"skills": ["Java", "Kotlin"]
-	}
-}
-```
-
-**Example response if there are errors**:
+### Backend — clean layers
 
 ```
-{
-	"status": 400,
-	"errors": ["first_name is not valid", "last_name is not valid]
-}
+server/
+├── cmd/server/        entrypoint, dependency wiring
+└── internal/
+    ├── candidate/     handler · repository (interface + pg impl) · model · validation
+    ├── config/        env var loading
+    ├── db/            postgres connection + embedded SQL migrations
+    ├── httpx/         response helpers, structured field errors
+    └── storage/       picture store (filesystem impl behind an interface)
+```
+
+- The `Handler` depends on a `Repository` interface and a `PictureStore` interface, both implemented in their own packages. Tests use hand-written mocks instead of a mocking library.
+- Migrations live in `internal/db/migrations/*.sql` and are embedded into the binary via `go:embed`. A small custom runner tracks them in a `schema_migrations` table. No external migration tooling needed.
+- Validation is done with explicit, dedicated functions (`CreateRequest.Validate()`) returning structured `[]FieldError`. Messages are user-friendly and meant to be rendered as-is.
+
+### Frontend — feature-first
+
+```
+web/src/
+├── app/                       layout, router
+├── components/
+│   ├── shared/                PageHeader, EmptyState, ConfirmDialog
+│   └── ui/                    shadcn primitives
+├── features/candidates/
+│   ├── api.ts                 typed API client
+│   ├── types.ts               domain types
+│   ├── components/            CandidateCard, CandidateForm, CandidatePagination
+│   ├── hooks/                 useCandidates, useCandidate, useCreate/Update/Delete
+│   └── pages/                 CandidatesListPage, CandidateDetailPage, CandidateFormPage
+├── lib/
+│   └── http.ts                fetch wrapper + ApiError
+└── test/                      MSW server, handlers, render helpers
+```
+
+- All cross-cutting state (server data, caching, mutations) lives in **TanStack Query** with scoped query keys (`['candidates', 'list', page]` vs `['candidates', 'detail', id]`).
+- Forms use **React Hook Form + Zod**. Server-side validation errors are mapped onto fields automatically via the structured error format.
+- Routes are lazy-loaded (`createBrowserRouter` + dynamic `import()`). Each page lives in its own bundle.
+
+### Routing
+
+| Route                       | Page                  |
+|-----------------------------|-----------------------|
+| `/`                         | Candidate list        |
+| `/candidates/new`           | Create form           |
+| `/candidates/:id`           | Detail                |
+| `/candidates/:id/edit`      | Edit form             |
+
+---
+
+## Project structure
+
+```
+code-challenge/
+├── server/             Go API
+├── web/                React app
+├── scripts/            ad-hoc dev scripts (e.g. seed)
+├── docker-compose.yml  db + server + web
+├── Makefile            DX shortcuts
+├── package.json        npm start orchestrator (concurrently)
+└── .env.example        env template
 ```
 
 ---
 
-## Implementación
+## API reference
 
-### Stack
+All endpoints are mounted at the root of the server (e.g. `http://localhost:8080`) and behind `/api/` when accessed through the web service / Vite proxy.
 
-**Backend** — Go 1.22, `net/http` (stdlib), PostgreSQL 16, `pgx/v5`.  
-**Frontend** — React 19, TypeScript 6 (strict), Vite 8, Tailwind CSS v4, shadcn/ui, TanStack Query v5, React Hook Form + Zod, React Router v7.  
-**Infraestructura** — Docker Compose (db + server + web), volúmenes para datos y uploads.
+### `GET /candidates?page=N`
 
-### Decisiones de diseño
+Paginated list. Returns up to **25** items per page.
 
-- **Imágenes**: se reciben como `multipart/form-data` y se almacenan en el filesystem. La DB guarda la URL pública (`/uploads/<uuid>.jpg`). Esto evita guardar blobs en la DB y permite cachear las imágenes por HTTP.
-- **Error responses**: se devuelven como `{ field?, message }[]` en vez del formato original `string[]` para facilitar el mapeo a errores de formulario en el frontend.
-- **Paginación**: server-side, 25 registros por página. El backend devuelve `{ total, candidates, pagination: { page, per_page, total_pages } }`.
-- **Migraciones**: runner propio con `go:embed` y tabla `schema_migrations`. Sin dependencias externas.
-
-### Cómo arrancar
-
-**Requisitos**: Docker, Go 1.22+, Node.js 18+.
-
-```bash
-# 1. Clonar y configurar
-git clone <repo>
-cd code-challenge
-cp .env.example .env
-
-# 2. Instalar dependencias del workspace
-npm install
-
-# 3. Levantar todo
-npm start
+```json
+{
+  "status": 200,
+  "data": {
+    "total": 80,
+    "candidates": [
+      {
+        "id": 1,
+        "first_name": "John",
+        "last_name": "Doe",
+        "email": "john@example.com",
+        "phone": "+1-555-0100",
+        "picture": "http://localhost:8080/uploads/<uuid>.jpg",
+        "skills": ["Java", "Kotlin"]
+      }
+    ],
+    "pagination": { "per_page": 25, "page": 1, "total_pages": 4 }
+  }
+}
 ```
 
-`npm start` levanta la DB en Docker, el backend en Go y el frontend en Vite, todo en paralelo.
+### `GET /candidates/{id}`
 
-| Servicio  | URL                   |
-|-----------|-----------------------|
-| Frontend  | http://localhost:5173 |
-| Backend   | http://localhost:8080 |
-| DB        | localhost:5433        |
+Returns a single candidate or `404` if it doesn't exist.
 
-### Comandos individuales
+### `POST /candidates`
+
+Creates a candidate. Expects **`multipart/form-data`** with the following fields:
+
+| Field        | Type         | Required | Notes                                  |
+|--------------|--------------|----------|----------------------------------------|
+| `first_name` | string       | yes      |                                        |
+| `last_name`  | string       | yes      |                                        |
+| `email`      | string       | yes      | must be a valid email, must be unique  |
+| `phone`      | string       | yes      |                                        |
+| `picture`    | file         | yes      | JPEG / PNG / WebP, ≤ `MAX_UPLOAD_BYTES`|
+| `skills`     | string (×N)  | no       | repeat the field for each skill        |
+
+Returns `201` with the created candidate (including the public `picture` URL).
+
+### `PATCH /candidates/{id}`
+
+Same payload as `POST`, but the `picture` is optional. When a new picture is uploaded, the previous file is deleted from disk.
+
+### `DELETE /candidates/{id}`
+
+Deletes the candidate and its picture file. Returns `204`.
+
+### Error format
+
+All error responses share the same shape:
+
+```json
+{
+  "status": 400,
+  "errors": [
+    { "field": "email", "message": "Enter a valid email address" },
+    { "message": "internal server error" }
+  ]
+}
+```
+
+`field` is optional (omitted for non-form errors). The frontend uses `field` to highlight the offending input.
+
+---
+
+## Testing
+
+### Backend
 
 ```bash
-make db       # solo la base de datos (Docker)
-make server   # solo el backend
-make web      # solo el frontend
-make down     # apagar contenedores
+cd server
+go test ./...
+```
+
+Coverage includes:
+- **Handler tests** (`handler_test.go`) using `httptest` and hand-written mocks for the repository and the picture store.
+- **Validator tests** (`validator_test.go`) — table-driven tests for every field rule.
+
+### Frontend
+
+```bash
+cd web
+npm test          # one-off run
+npm run test:watch
+```
+
+Coverage includes:
+- **Unit tests** for `CandidatePagination` and `CandidateForm` (validation, FormData payload, server error mapping).
+- **Integration tests** for `CandidatesListPage` against a mocked API using **MSW** (success, empty, error states).
+
+---
+
+## Design decisions
+
+### Pictures: filesystem + URL, not base64 in the DB
+
+The original challenge sample stored pictures as `data:` URIs. Real apps don't: it bloats the database, kills HTTP caching, and can't be served by a CDN.
+
+The API stores picture files on disk (`UPLOADS_DIR`), persists only the public URL in the DB, and serves files via a static `/uploads/` endpoint. The frontend uploads them as `multipart/form-data`.
+
+### Error responses: `{ field, message }[]`
+
+The original spec returned `errors: string[]`. That format is hard to map to form inputs. The current API returns structured `[{ field?, message }]` so the frontend can call `setError('email', { message })` directly.
+
+### Pagination: server-side, fixed page size
+
+25 candidates per page, computed in the handler. The backend returns `{ total, candidates, pagination: { page, per_page, total_pages } }`. The frontend never hardcodes the page size.
+
+### Migrations: in-house runner with `go:embed`
+
+Migrations are plain SQL files embedded in the binary. A 60-line runner applies them in order and tracks them in `schema_migrations`. No external tool (no `golang-migrate`, no `goose`) — fewer moving parts.
+
+### Validation: explicit functions, not a library
+
+Backend validation uses simple functions returning `[]FieldError`. Messages are written to be user-friendly out of the box. For this scope, a library like `go-playground/validator` would be overkill.
+
+### Detail / Create / Edit as separate routes
+
+The challenge explicitly asks for the candidate detail to live on its own route, and for create/edit to redirect to the detail page on success. The app uses dedicated routes for all three flows (`/candidates/new`, `/candidates/:id`, `/candidates/:id/edit`).
+
+---
+
+## Available commands
+
+### Root
+
+```bash
+npm start          # full local stack (db in Docker + server + web)
+```
+
+### `make`
+
+```bash
+make db            # start the database in Docker
+make server        # run the backend locally
+make web           # run the frontend dev server
+make up            # build & run everything in Docker
+make build         # build Docker images only
+make down          # stop containers
+```
+
+### Backend
+
+```bash
+cd server
+go run ./cmd/server
+go test ./...
+go build ./cmd/server
+```
+
+### Frontend
+
+```bash
+cd web
+npm start          # dev server (vite)
+npm run build      # type-check + production build
+npm test           # vitest
+npm run lint       # eslint
 ```
