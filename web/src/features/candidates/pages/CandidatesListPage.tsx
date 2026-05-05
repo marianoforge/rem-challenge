@@ -1,14 +1,12 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Plus } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { CandidateCard } from '../components/CandidateCard'
 import { CandidatePagination } from '../components/CandidatePagination'
-import { CreateCandidateModal } from '../components/CandidateFormModal'
-import { CandidateDetailModal } from '../components/CandidateDetailModal'
-import type { Candidate } from '../types'
 import { useCandidates } from '../hooks/useCandidates'
 
 function CandidateCardSkeleton() {
@@ -33,8 +31,6 @@ function CandidateCardSkeleton() {
 
 export function CandidatesListPage() {
   const [page, setPage] = useState(1)
-  const [createOpen, setCreateOpen] = useState(false)
-  const [selected, setSelected] = useState<Candidate | null>(null)
   const { data, isLoading, isError } = useCandidates(page)
 
   const total = data?.total ?? 0
@@ -46,10 +42,10 @@ export function CandidatesListPage() {
   return (
     <div>
       <PageHeader title="Candidates" description={description}>
-        <Button onClick={() => setCreateOpen(true)}>
+        <Link to="/candidates/new" className={buttonVariants()}>
           <Plus className="size-4" />
           New candidate
-        </Button>
+        </Link>
       </PageHeader>
 
       {isError && (
@@ -73,20 +69,16 @@ export function CandidatesListPage() {
               title="No candidates yet"
               description="Add your first candidate to get started."
               action={
-                <Button onClick={() => setCreateOpen(true)}>
+                <Link to="/candidates/new" className={buttonVariants()}>
                   <Plus className="size-4" />
                   Add candidate
-                </Button>
+                </Link>
               }
             />
           ) : (
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {data.candidates.map((candidate) => (
-                <CandidateCard
-                  key={candidate.id}
-                  candidate={candidate}
-                  onClick={() => setSelected(candidate)}
-                />
+                <CandidateCard key={candidate.id} candidate={candidate} />
               ))}
             </div>
           )}
@@ -94,13 +86,6 @@ export function CandidatesListPage() {
           <CandidatePagination pagination={data.pagination} onPageChange={setPage} />
         </>
       )}
-
-      <CreateCandidateModal open={createOpen} onOpenChange={setCreateOpen} />
-      <CandidateDetailModal
-        candidate={selected}
-        onOpenChange={(open) => !open && setSelected(null)}
-        onUpdated={(updated) => setSelected(updated)}
-      />
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Mail, Phone } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -5,22 +6,20 @@ import type { Candidate } from '../types'
 
 interface CandidateCardProps {
   candidate: Candidate
-  onClick: () => void
 }
 
 function initials(first: string, last: string) {
   return `${first?.[0] ?? ''}${last?.[0] ?? ''}`.toUpperCase()
 }
 
-export function CandidateCard({ candidate, onClick }: CandidateCardProps) {
-  const { first_name, last_name, email, phone, picture, skills } = candidate
+export function CandidateCard({ candidate }: CandidateCardProps) {
+  const { id, first_name, last_name, email, phone, picture, skills } = candidate
   const visibleSkills = skills?.slice(0, 3) ?? []
   const hiddenCount = (skills?.length ?? 0) - visibleSkills.length
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <Link
+      to={`/candidates/${id}`}
       className="group relative flex w-full flex-col gap-4 overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg hover:border-indigo-300"
     >
       <div className="h-14 bg-gradient-to-br from-indigo-500/10 via-indigo-500/5 to-violet-500/10" />
@@ -64,6 +63,6 @@ export function CandidateCard({ candidate, onClick }: CandidateCardProps) {
           </div>
         )}
       </div>
-    </button>
+    </Link>
   )
 }
