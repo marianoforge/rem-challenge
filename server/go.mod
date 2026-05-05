@@ -4,7 +4,6 @@ go 1.22.5
 
 require (
 	github.com/jackc/pgx/v5 v5.7.2
-	github.com/jaswdr/faker/v2 v2.3.0
 	github.com/rs/cors v1.11.0
 )
 
