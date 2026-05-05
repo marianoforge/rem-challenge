@@ -12,19 +12,22 @@ import (
 	"strings"
 
 	"github.com/remotely-works/frontend-challenge/server/internal/httpx"
+	"github.com/remotely-works/frontend-challenge/server/internal/storage"
 )
 
 type Handler struct {
-	log  *slog.Logger
-	repo Repository
-	mux  *http.ServeMux
+	log   *slog.Logger
+	repo  Repository
+	store storage.PictureStore
+	mux   *http.ServeMux
 }
 
-func NewHandler(log *slog.Logger, repo Repository) *Handler {
+func NewHandler(log *slog.Logger, repo Repository, store storage.PictureStore) *Handler {
 	h := &Handler{
-		log:  log,
-		repo: repo,
-		mux:  http.NewServeMux(),
+		log:   log,
+		repo:  repo,
+		store: store,
+		mux:   http.NewServeMux(),
 	}
 
 	h.mux.HandleFunc("GET /candidates", h.List)

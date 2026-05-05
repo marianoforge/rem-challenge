@@ -18,11 +18,17 @@ services:
       context: ./server
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?sslmode=disable
+      UPLOADS_DIR: /data/uploads
+      PUBLIC_BASE_URL: http://localhost:8080
+      MAX_UPLOAD_BYTES: 5242880
     ports:
       - "8080:8080"
+    volumes:
+      - uploads:/data/uploads
     depends_on:
       db:
         condition: service_healthy
 
 volumes:
   pgdata:
+  uploads:
