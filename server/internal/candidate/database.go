@@ -1,17 +1,12 @@
-package main
+package candidate
 
 import (
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 )
-
-//go:generate go run ./tools/generate-data
-
-//go:embed data.json
-var rawData []byte
 
 type Candidate struct {
 	ID        int      `json:"id"`
@@ -78,6 +73,10 @@ func (db *Database) FindByEmail(email string) (*Candidate, error) {
 }
 
 func ReadDatabase() (*Database, error) {
+	rawData, err := os.ReadFile("data.json")
+	if err != nil {
+		return nil, fmt.Errorf("could not read database file: %w", err)
+	}
 	var candidates []*Candidate
 	if err := json.Unmarshal(rawData, &candidates); err != nil {
 		return nil, fmt.Errorf("could not read database: %w", err)
