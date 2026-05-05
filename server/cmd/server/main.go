@@ -45,7 +45,7 @@ func main() {
 
 	root := http.NewServeMux()
 	root.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir(cfg.UploadsDir))))
-	root.Handle("/", candidate.NewHandler(log, repo, store))
+	root.Handle("/", candidate.NewHandler(log, repo, store, cfg.MaxUploadBytes))
 
 	c := cors.New(cors.Options{
 		AllowedOrigins: []string{"*"},

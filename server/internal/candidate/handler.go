@@ -1,9 +1,11 @@
 package candidate
 
 import (
-	"encoding/json"
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math"
 	"net/http"
@@ -16,18 +18,20 @@ import (
 )
 
 type Handler struct {
-	log   *slog.Logger
-	repo  Repository
-	store storage.PictureStore
-	mux   *http.ServeMux
+	log            *slog.Logger
+	repo           Repository
+	store          storage.PictureStore
+	maxUploadBytes int64
+	mux            *http.ServeMux
 }
 
-func NewHandler(log *slog.Logger, repo Repository, store storage.PictureStore) *Handler {
+func NewHandler(log *slog.Logger, repo Repository, store storage.PictureStore, maxUploadBytes int64) *Handler {
 	h := &Handler{
-		log:   log,
-		repo:  repo,
-		store: store,
-		mux:   http.NewServeMux(),
+		log:            log,
+		repo:           repo,
+		store:          store,
+		maxUploadBytes: maxUploadBytes,
+		mux:            http.NewServeMux(),
 	}
 
 	h.mux.HandleFunc("GET /candidates", h.List)
@@ -78,12 +82,11 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 type CreateRequest struct {
-	FirstName string   `json:"first_name"`
-	LastName  string   `json:"last_name"`
-	Email     string   `json:"email"`
-	Phone     string   `json:"phone"`
-	Picture   string   `json:"picture"`
-	Skills    []string `json:"skills"`
+	FirstName string
+	LastName  string
+	Email     string
+	Phone     string
+	Skills    []string
 }
 
 var emailRegex = regexp.MustCompile(`^.+@.+\..+$`)
@@ -100,9 +103,6 @@ func (r CreateRequest) Validate() []httpx.FieldError {
 	if strings.TrimSpace(r.Phone) == "" {
 		errs = append(errs, httpx.FieldErr("phone", "is required"))
 	}
-	if strings.TrimSpace(r.Picture) == "" {
-		errs = append(errs, httpx.FieldErr("picture", "is required"))
-	}
 	if !emailRegex.MatchString(r.Email) {
 		errs = append(errs, httpx.FieldErr("email", "is invalid"))
 	}
@@ -115,36 +115,49 @@ func (r CreateRequest) Validate() []httpx.FieldError {
 	return errs
 }
 
-func (r CreateRequest) ToCandidate() *Candidate {
+func (r CreateRequest) ToCandidate(pictureURL string) *Candidate {
 	return &Candidate{
 		FirstName: r.FirstName,
 		LastName:  r.LastName,
 		Email:     r.Email,
 		Phone:     r.Phone,
-		Picture:   r.Picture,
+		Picture:   pictureURL,
 		Skills:    r.Skills,
 	}
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
-	var req CreateRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		h.error(w, http.StatusBadRequest, httpx.Err("invalid request body"))
+	req, err := h.parseFormRequest(w, r)
+	if err != nil {
+		h.error(w, http.StatusBadRequest, httpx.Err("invalid form"))
+		return
+	}
+
+	pic := h.uploadPicture(r.Context(), r)
+	if pic.fieldErr != nil {
+		h.error(w, http.StatusBadRequest, *pic.fieldErr)
+		return
+	}
+	if pic.missing {
+		h.error(w, http.StatusBadRequest, httpx.FieldErr("picture", "is required"))
 		return
 	}
 
 	if errs := req.Validate(); len(errs) > 0 {
+		_ = h.store.Delete(r.Context(), filenameFromURL(pic.url))
 		h.errors(w, http.StatusBadRequest, errs)
 		return
 	}
 
 	if _, err := h.repo.FindByEmail(r.Context(), req.Email); err == nil {
+		_ = h.store.Delete(r.Context(), filenameFromURL(pic.url))
 		h.error(w, http.StatusBadRequest, httpx.FieldErr("email", "already exists"))
 		return
 	}
 
-	created, err := h.repo.Create(r.Context(), req.ToCandidate())
+	created, err := h.repo.Create(r.Context(), req.ToCandidate(pic.url))
 	if err != nil {
+		_ = h.store.Delete(r.Context(), filenameFromURL(pic.url))
 		h.error(w, http.StatusInternalServerError, httpx.Err("internal server error"))
 		return
 	}
@@ -152,18 +165,17 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	h.ok(w, http.StatusCreated, created)
 }
 
-type UpdateRequest = CreateRequest
-
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	if _, err := h.repo.GetByID(r.Context(), id); err != nil {
+	existing, err := h.repo.GetByID(r.Context(), id)
+	if err != nil {
 		h.error(w, http.StatusNotFound, httpx.Err("not found"))
 		return
 	}
 
-	var req UpdateRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		h.error(w, http.StatusBadRequest, httpx.Err("invalid request body"))
+	req, err := h.parseFormRequest(w, r)
+	if err != nil {
+		h.error(w, http.StatusBadRequest, httpx.Err("invalid form"))
 		return
 	}
 
@@ -172,23 +184,41 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	existing, err := h.repo.FindByEmail(r.Context(), req.Email)
-	if err == nil && existing.ID != id {
+	found, err := h.repo.FindByEmail(r.Context(), req.Email)
+	if err == nil && found.ID != id {
 		h.error(w, http.StatusBadRequest, httpx.FieldErr("email", "already exists"))
 		return
 	}
 
-	toUpdate := req.ToCandidate()
+	pic := h.uploadPicture(r.Context(), r)
+	if pic.fieldErr != nil {
+		h.error(w, http.StatusBadRequest, *pic.fieldErr)
+		return
+	}
+
+	pictureURL := existing.Picture
+	if !pic.missing {
+		pictureURL = pic.url
+	}
+
+	toUpdate := req.ToCandidate(pictureURL)
 	toUpdate.ID = id
 
 	updated, err := h.repo.Update(r.Context(), toUpdate)
 	if err != nil {
+		if !pic.missing {
+			_ = h.store.Delete(r.Context(), filenameFromURL(pic.url))
+		}
 		if errors.Is(err, ErrNotFound) {
 			h.error(w, http.StatusNotFound, httpx.Err("not found"))
 			return
 		}
 		h.error(w, http.StatusInternalServerError, httpx.Err("internal server error"))
 		return
+	}
+
+	if !pic.missing {
+		_ = h.store.Delete(r.Context(), filenameFromURL(existing.Picture))
 	}
 
 	h.ok(w, http.StatusOK, updated)
@@ -207,6 +237,69 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.mux.ServeHTTP(w, r)
+}
+
+func (h *Handler) parseFormRequest(w http.ResponseWriter, r *http.Request) (*CreateRequest, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, h.maxUploadBytes+2048)
+	if err := r.ParseMultipartForm(h.maxUploadBytes); err != nil {
+		return nil, err
+	}
+	skills := r.Form["skills"]
+	if skills == nil {
+		skills = []string{}
+	}
+	return &CreateRequest{
+		FirstName: r.FormValue("first_name"),
+		LastName:  r.FormValue("last_name"),
+		Email:     r.FormValue("email"),
+		Phone:     r.FormValue("phone"),
+		Skills:    skills,
+	}, nil
+}
+
+type pictureSaveResult struct {
+	url      string
+	missing  bool
+	fieldErr *httpx.FieldError
+}
+
+func (h *Handler) uploadPicture(ctx context.Context, r *http.Request) pictureSaveResult {
+	file, _, err := r.FormFile("picture")
+	if errors.Is(err, http.ErrMissingFile) {
+		return pictureSaveResult{missing: true}
+	}
+	if err != nil {
+		fe := httpx.FieldErr("picture", "is invalid")
+		return pictureSaveResult{fieldErr: &fe}
+	}
+	defer file.Close()
+
+	buf := make([]byte, 512)
+	n, _ := io.ReadFull(file, buf)
+	mimeType := http.DetectContentType(buf[:n])
+
+	filename, saveErr := h.store.Save(ctx, mimeType, io.MultiReader(bytes.NewReader(buf[:n]), file))
+	switch {
+	case errors.Is(saveErr, storage.ErrUnsupportedMIME):
+		fe := httpx.FieldErr("picture", "must be jpeg, png or webp")
+		return pictureSaveResult{fieldErr: &fe}
+	case errors.Is(saveErr, storage.ErrFileTooLarge):
+		fe := httpx.FieldErr("picture", "exceeds maximum allowed size")
+		return pictureSaveResult{fieldErr: &fe}
+	case saveErr != nil:
+		fe := httpx.Err("could not save picture")
+		return pictureSaveResult{fieldErr: &fe}
+	}
+
+	return pictureSaveResult{url: h.store.URL(filename)}
+}
+
+func filenameFromURL(url string) string {
+	parts := strings.SplitN(url, "/uploads/", 2)
+	if len(parts) == 2 {
+		return parts[1]
+	}
+	return url
 }
 
 func (h *Handler) ok(w http.ResponseWriter, status int, data any) {
