@@ -13,7 +13,7 @@ export function CandidatePagination({ pagination, onPageChange }: CandidatePagin
   if (total_pages <= 1) return null
 
   return (
-    <div className="flex items-center justify-center gap-4 pt-6">
+    <div className="mt-8 flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
       <Button
         variant="outline"
         size="sm"
@@ -24,8 +24,9 @@ export function CandidatePagination({ pagination, onPageChange }: CandidatePagin
         Previous
       </Button>
 
-      <span className="text-sm text-muted-foreground">
-        Page {page} of {total_pages}
+      <span className="px-4 text-sm text-slate-600">
+        Page <span className="font-semibold text-slate-900">{page}</span> of{' '}
+        <span className="font-semibold text-slate-900">{total_pages}</span>
       </span>
 
       <Button

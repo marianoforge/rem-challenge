@@ -12,13 +12,6 @@ export const router = createBrowserRouter([
             Component: m.CandidatesListPage,
           })),
       },
-      {
-        path: '/candidates/:id',
-        lazy: () =>
-          import('../features/candidates/pages/CandidateDetailPage').then((m) => ({
-            Component: m.CandidateDetailPage,
-          })),
-      },
     ],
   },
 ])

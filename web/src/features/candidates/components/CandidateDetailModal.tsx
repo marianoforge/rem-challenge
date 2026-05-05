@@ -1,0 +1,119 @@
+import { useState } from 'react'
+import { Mail, Pencil, Phone } from 'lucide-react'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { EditCandidateModal } from './CandidateFormModal'
+import type { Candidate } from '../types'
+
+interface CandidateDetailModalProps {
+  candidate: Candidate | null
+  onOpenChange: (open: boolean) => void
+}
+
+function initials(first: string, last: string) {
+  return `${first?.[0] ?? ''}${last?.[0] ?? ''}`.toUpperCase()
+}
+
+export function CandidateDetailModal({ candidate, onOpenChange }: CandidateDetailModalProps) {
+  const [editOpen, setEditOpen] = useState(false)
+
+  return (
+    <>
+      <Dialog open={candidate !== null && !editOpen} onOpenChange={onOpenChange}>
+        <DialogContent
+          className="sm:max-w-md p-0 overflow-hidden"
+          showCloseButton
+        >
+          {candidate && (
+            <>
+              <DialogTitle className="sr-only">
+                {candidate.first_name} {candidate.last_name}
+              </DialogTitle>
+
+              <div className="relative h-24 bg-gradient-to-br from-indigo-500 via-indigo-600 to-violet-600">
+                <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_50%,rgba(255,255,255,0.15),transparent_60%)]" />
+              </div>
+
+              <div className="px-6 pb-6 -mt-12">
+                <Avatar className="size-24 ring-4 ring-white shadow-md">
+                  <AvatarImage
+                    src={candidate.picture}
+                    alt={`${candidate.first_name} ${candidate.last_name}`}
+                  />
+                  <AvatarFallback className="text-2xl bg-indigo-100 text-indigo-700 font-bold">
+                    {initials(candidate.first_name, candidate.last_name)}
+                  </AvatarFallback>
+                </Avatar>
+
+                <div className="mt-4">
+                  <h3 className="text-xl font-bold text-slate-900">
+                    {candidate.first_name} {candidate.last_name}
+                  </h3>
+                </div>
+
+                <div className="mt-5 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <div className="flex items-center gap-3 text-sm">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white shadow-sm">
+                      <Mail className="size-4 text-indigo-600" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+                        Email
+                      </p>
+                      <p className="truncate text-slate-900">{candidate.email}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 text-sm">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white shadow-sm">
+                      <Phone className="size-4 text-indigo-600" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+                        Phone
+                      </p>
+                      <p className="truncate text-slate-900">{candidate.phone}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {(candidate.skills ?? []).length > 0 && (
+                  <div className="mt-5 space-y-2">
+                    <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+                      Skills
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(candidate.skills ?? []).map((skill) => (
+                        <Badge key={skill} variant="secondary">
+                          {skill}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <Button
+                  variant="outline"
+                  className="mt-6 w-full"
+                  onClick={() => setEditOpen(true)}
+                >
+                  <Pencil className="size-4" />
+                  Edit candidate
+                </Button>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {candidate && (
+        <EditCandidateModal
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          candidate={candidate}
+        />
+      )}
+    </>
+  )
+}

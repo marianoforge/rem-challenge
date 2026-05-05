@@ -5,5 +5,6 @@ export function useCandidate(id: number) {
   return useQuery({
     queryKey: ['candidates', id],
     queryFn: () => getCandidate(id),
+    enabled: id > 0,
   })
 }

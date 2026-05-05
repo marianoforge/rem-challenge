@@ -96,20 +96,20 @@ func (r CreateRequest) Validate() []httpx.FieldError {
 	var errs []httpx.FieldError
 
 	if strings.TrimSpace(r.FirstName) == "" {
-		errs = append(errs, httpx.FieldErr("first_name", "is required"))
+		errs = append(errs, httpx.FieldErr("first_name", "First name is required"))
 	}
 	if strings.TrimSpace(r.LastName) == "" {
-		errs = append(errs, httpx.FieldErr("last_name", "is required"))
+		errs = append(errs, httpx.FieldErr("last_name", "Last name is required"))
 	}
 	if strings.TrimSpace(r.Phone) == "" {
-		errs = append(errs, httpx.FieldErr("phone", "is required"))
+		errs = append(errs, httpx.FieldErr("phone", "Phone number is required"))
 	}
 	if !emailRegex.MatchString(r.Email) {
-		errs = append(errs, httpx.FieldErr("email", "is invalid"))
+		errs = append(errs, httpx.FieldErr("email", "Enter a valid email address"))
 	}
 	for i, s := range r.Skills {
 		if strings.TrimSpace(s) == "" {
-			errs = append(errs, httpx.FieldErr(fmt.Sprintf("skills[%d]", i), "is empty"))
+			errs = append(errs, httpx.FieldErr(fmt.Sprintf("skills[%d]", i), "Skill cannot be empty"))
 		}
 	}
 
@@ -140,7 +140,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if pic.missing {
-		h.error(w, http.StatusBadRequest, httpx.FieldErr("picture", "is required"))
+		h.error(w, http.StatusBadRequest, httpx.FieldErr("picture", "Please add a profile picture"))
 		return
 	}
 
@@ -152,7 +152,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 
 	if _, err := h.repo.FindByEmail(r.Context(), req.Email); err == nil {
 		_ = h.store.Delete(r.Context(), filenameFromURL(pic.url))
-		h.error(w, http.StatusBadRequest, httpx.FieldErr("email", "already exists"))
+		h.error(w, http.StatusBadRequest, httpx.FieldErr("email", "This email is already registered"))
 		return
 	}
 
@@ -187,7 +187,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 	found, err := h.repo.FindByEmail(r.Context(), req.Email)
 	if err == nil && found.ID != id {
-		h.error(w, http.StatusBadRequest, httpx.FieldErr("email", "already exists"))
+		h.error(w, http.StatusBadRequest, httpx.FieldErr("email", "This email is already registered"))
 		return
 	}
 
@@ -264,7 +264,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) parseFormRequest(w http.ResponseWriter, r *http.Request) (*CreateRequest, error) {
-	r.Body = http.MaxBytesReader(w, r.Body, h.maxUploadBytes+2048)
+	r.Body = http.MaxBytesReader(w, r.Body, 50<<20)
 	if err := r.ParseMultipartForm(h.maxUploadBytes); err != nil {
 		return nil, err
 	}
@@ -305,10 +305,10 @@ func (h *Handler) uploadPicture(ctx context.Context, r *http.Request) pictureSav
 	filename, saveErr := h.store.Save(ctx, mimeType, io.MultiReader(bytes.NewReader(buf[:n]), file))
 	switch {
 	case errors.Is(saveErr, storage.ErrUnsupportedMIME):
-		fe := httpx.FieldErr("picture", "must be jpeg, png or webp")
+		fe := httpx.FieldErr("picture", "Only JPEG, PNG or WebP images are allowed")
 		return pictureSaveResult{fieldErr: &fe}
 	case errors.Is(saveErr, storage.ErrFileTooLarge):
-		fe := httpx.FieldErr("picture", "exceeds maximum allowed size")
+		fe := httpx.FieldErr("picture", fmt.Sprintf("File is too large. Maximum allowed size is %d MB", h.maxUploadBytes/(1024*1024)))
 		return pictureSaveResult{fieldErr: &fe}
 	case saveErr != nil:
 		fe := httpx.Err("could not save picture")
