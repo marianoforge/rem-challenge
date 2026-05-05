@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import type { Candidate } from '../types'
@@ -14,7 +15,10 @@ export function CandidateCard({ candidate }: CandidateCardProps) {
   const { first_name, last_name, email, phone, picture, skills } = candidate
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-sm transition-shadow hover:shadow-md">
+    <Link
+      to={`/candidates/${candidate.id}`}
+      className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-sm transition-shadow hover:shadow-md"
+    >
       <div className="flex items-center gap-3">
         <Avatar className="size-12">
           <AvatarImage src={picture} alt={`${first_name} ${last_name}`} />
@@ -39,6 +43,6 @@ export function CandidateCard({ candidate }: CandidateCardProps) {
           ))}
         </div>
       )}
-    </div>
+    </Link>
   )
 }
