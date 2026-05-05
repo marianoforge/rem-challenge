@@ -1,4 +1,4 @@
-# Candidates
+# Candidates App
 
 A small full-stack application to manage a list of candidates. Built as a code challenge.
 
@@ -24,15 +24,15 @@ A small full-stack application to manage a list of candidates. Built as a code c
 
 ## Features
 
-| # | Feature | Status |
-|---|---|---|
-| 1 | Paginated candidate list (picture, name, email, skills) | ✅ |
-| 2 | Candidate detail page with its own route | ✅ |
-| 3 | Create candidate (validated form, redirects to detail) | ✅ |
-| 4 | Edit candidate (prefilled form, redirects to detail) | ✅ |
-| 5 | Persistence on PostgreSQL with embedded migrations | ✅ |
-| 6 | Delete candidate with confirmation dialog (bonus) | ✅ |
-| 7 | Unit & integration tests on both ends (bonus) | ✅ |
+| #   | Feature                                                 | Status |
+| --- | ------------------------------------------------------- | ------ |
+| 1   | Paginated candidate list (picture, name, email, skills) | ✅     |
+| 2   | Candidate detail page with its own route                | ✅     |
+| 3   | Create candidate (validated form, redirects to detail)  | ✅     |
+| 4   | Edit candidate (prefilled form, redirects to detail)    | ✅     |
+| 5   | Persistence on PostgreSQL with embedded migrations      | ✅     |
+| 6   | Delete candidate with confirmation dialog (bonus)       | ✅     |
+| 7   | Unit & integration tests on both ends (bonus)           | ✅     |
 
 ---
 
@@ -56,11 +56,11 @@ npm start
 
 `npm start` boots PostgreSQL in Docker, the Go backend, and the Vite dev server in parallel.
 
-| Service  | URL                     |
-|----------|-------------------------|
-| Frontend | http://localhost:5173   |
-| Backend  | http://localhost:8080   |
-| Database | `localhost:5433`        |
+| Service  | URL                   |
+| -------- | --------------------- |
+| Frontend | http://localhost:5173 |
+| Backend  | http://localhost:8080 |
+| Database | `localhost:5433`      |
 
 ### Or run everything in Docker
 
@@ -76,15 +76,15 @@ Builds and runs the full stack (db + server + web behind Nginx). The frontend is
 
 All configuration is done through environment variables. Copy `.env.example` to `.env` and adjust as needed.
 
-| Variable            | Default                                                              | Description                          |
-|---------------------|----------------------------------------------------------------------|--------------------------------------|
-| `POSTGRES_DB`       | `candidates`                                                         | Postgres database name               |
-| `POSTGRES_USER`     | `postgres`                                                           | Postgres user                        |
-| `POSTGRES_PASSWORD` | `postgres`                                                           | Postgres password                    |
-| `DATABASE_URL`      | `postgres://postgres:postgres@localhost:5433/candidates?sslmode=disable` | Full connection string               |
-| `UPLOADS_DIR`       | `./uploads`                                                          | Where the API stores picture files   |
-| `PUBLIC_BASE_URL`   | `http://localhost:8080`                                              | Base URL used to build picture URLs  |
-| `MAX_UPLOAD_BYTES`  | `10485760` (10 MB)                                                   | Maximum picture size                 |
+| Variable            | Default                                                                  | Description                         |
+| ------------------- | ------------------------------------------------------------------------ | ----------------------------------- |
+| `POSTGRES_DB`       | `candidates`                                                             | Postgres database name              |
+| `POSTGRES_USER`     | `postgres`                                                               | Postgres user                       |
+| `POSTGRES_PASSWORD` | `postgres`                                                               | Postgres password                   |
+| `DATABASE_URL`      | `postgres://postgres:postgres@localhost:5433/candidates?sslmode=disable` | Full connection string              |
+| `UPLOADS_DIR`       | `./uploads`                                                              | Where the API stores picture files  |
+| `PUBLIC_BASE_URL`   | `http://localhost:8080`                                                  | Base URL used to build picture URLs |
+| `MAX_UPLOAD_BYTES`  | `10485760` (10 MB)                                                       | Maximum picture size                |
 
 > **Note**: `.env` is gitignored. Only `.env.example` is committed. New developers run `cp .env.example .env` after cloning.
 
@@ -134,12 +134,12 @@ web/src/
 
 ### Routing
 
-| Route                       | Page                  |
-|-----------------------------|-----------------------|
-| `/`                         | Candidate list        |
-| `/candidates/new`           | Create form           |
-| `/candidates/:id`           | Detail                |
-| `/candidates/:id/edit`      | Edit form             |
+| Route                  | Page           |
+| ---------------------- | -------------- |
+| `/`                    | Candidate list |
+| `/candidates/new`      | Create form    |
+| `/candidates/:id`      | Detail         |
+| `/candidates/:id/edit` | Edit form      |
 
 ---
 
@@ -149,7 +149,6 @@ web/src/
 code-challenge/
 ├── server/             Go API
 ├── web/                React app
-├── scripts/            ad-hoc dev scripts (e.g. seed)
 ├── docker-compose.yml  db + server + web
 ├── Makefile            DX shortcuts
 ├── package.json        npm start orchestrator (concurrently)
@@ -195,14 +194,14 @@ Returns a single candidate or `404` if it doesn't exist.
 
 Creates a candidate. Expects **`multipart/form-data`** with the following fields:
 
-| Field        | Type         | Required | Notes                                  |
-|--------------|--------------|----------|----------------------------------------|
-| `first_name` | string       | yes      |                                        |
-| `last_name`  | string       | yes      |                                        |
-| `email`      | string       | yes      | must be a valid email, must be unique  |
-| `phone`      | string       | yes      |                                        |
-| `picture`    | file         | yes      | JPEG / PNG / WebP, ≤ `MAX_UPLOAD_BYTES`|
-| `skills`     | string (×N)  | no       | repeat the field for each skill        |
+| Field        | Type        | Required | Notes                                   |
+| ------------ | ----------- | -------- | --------------------------------------- |
+| `first_name` | string      | yes      |                                         |
+| `last_name`  | string      | yes      |                                         |
+| `email`      | string      | yes      | must be a valid email, must be unique   |
+| `phone`      | string      | yes      |                                         |
+| `picture`    | file        | yes      | JPEG / PNG / WebP, ≤ `MAX_UPLOAD_BYTES` |
+| `skills`     | string (×N) | no       | repeat the field for each skill         |
 
 Returns `201` with the created candidate (including the public `picture` URL).
 
@@ -242,6 +241,7 @@ go test ./...
 ```
 
 Coverage includes:
+
 - **Handler tests** (`handler_test.go`) using `httptest` and hand-written mocks for the repository and the picture store.
 - **Validator tests** (`validator_test.go`) — table-driven tests for every field rule.
 
@@ -254,6 +254,7 @@ npm run test:watch
 ```
 
 Coverage includes:
+
 - **Unit tests** for `CandidatePagination` and `CandidateForm` (validation, FormData payload, server error mapping).
 - **Integration tests** for `CandidatesListPage` against a mocked API using **MSW** (success, empty, error states).
 
