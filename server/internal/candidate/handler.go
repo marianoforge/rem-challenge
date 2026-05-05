@@ -57,7 +57,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 	candidates, total, err := h.repo.List(r.Context(), page, perPage)
 	if err != nil {
-		h.error(w, http.StatusInternalServerError, err)
+		h.error(w, http.StatusInternalServerError, httpx.Err("internal server error"))
 		return
 	}
 
@@ -85,27 +85,27 @@ type CreateRequest struct {
 
 var emailRegex = regexp.MustCompile(`^.+@.+\..+$`)
 
-func (r CreateRequest) Validate() []error {
-	var errs []error
+func (r CreateRequest) Validate() []httpx.FieldError {
+	var errs []httpx.FieldError
 
 	if strings.TrimSpace(r.FirstName) == "" {
-		errs = append(errs, fmt.Errorf("first_name is empty"))
+		errs = append(errs, httpx.FieldErr("first_name", "is required"))
 	}
 	if strings.TrimSpace(r.LastName) == "" {
-		errs = append(errs, fmt.Errorf("last_name is empty"))
+		errs = append(errs, httpx.FieldErr("last_name", "is required"))
 	}
 	if strings.TrimSpace(r.Phone) == "" {
-		errs = append(errs, fmt.Errorf("phone is empty"))
+		errs = append(errs, httpx.FieldErr("phone", "is required"))
 	}
 	if strings.TrimSpace(r.Picture) == "" {
-		errs = append(errs, fmt.Errorf("picture is empty"))
+		errs = append(errs, httpx.FieldErr("picture", "is required"))
 	}
 	if !emailRegex.MatchString(r.Email) {
-		errs = append(errs, fmt.Errorf("email is invalid"))
+		errs = append(errs, httpx.FieldErr("email", "is invalid"))
 	}
 	for i, s := range r.Skills {
 		if strings.TrimSpace(s) == "" {
-			errs = append(errs, fmt.Errorf("skills[%d] is empty", i))
+			errs = append(errs, httpx.FieldErr(fmt.Sprintf("skills[%d]", i), "is empty"))
 		}
 	}
 
@@ -126,23 +126,23 @@ func (r CreateRequest) ToCandidate() *Candidate {
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var req CreateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		h.error(w, http.StatusBadRequest, err)
+		h.error(w, http.StatusBadRequest, httpx.Err("invalid request body"))
 		return
 	}
 
 	if errs := req.Validate(); len(errs) > 0 {
-		h.error(w, http.StatusBadRequest, errs...)
+		h.errors(w, http.StatusBadRequest, errs)
 		return
 	}
 
 	if _, err := h.repo.FindByEmail(r.Context(), req.Email); err == nil {
-		h.error(w, http.StatusBadRequest, fmt.Errorf("email already exists"))
+		h.error(w, http.StatusBadRequest, httpx.FieldErr("email", "already exists"))
 		return
 	}
 
 	created, err := h.repo.Create(r.Context(), req.ToCandidate())
 	if err != nil {
-		h.error(w, http.StatusInternalServerError, err)
+		h.error(w, http.StatusInternalServerError, httpx.Err("internal server error"))
 		return
 	}
 
@@ -154,24 +154,24 @@ type UpdateRequest = CreateRequest
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
 	if _, err := h.repo.GetByID(r.Context(), id); err != nil {
-		h.error(w, http.StatusNotFound, err)
+		h.error(w, http.StatusNotFound, httpx.Err("not found"))
 		return
 	}
 
 	var req UpdateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		h.error(w, http.StatusBadRequest, err)
+		h.error(w, http.StatusBadRequest, httpx.Err("invalid request body"))
 		return
 	}
 
 	if errs := req.Validate(); len(errs) > 0 {
-		h.error(w, http.StatusBadRequest, errs...)
+		h.errors(w, http.StatusBadRequest, errs)
 		return
 	}
 
 	existing, err := h.repo.FindByEmail(r.Context(), req.Email)
 	if err == nil && existing.ID != id {
-		h.error(w, http.StatusBadRequest, fmt.Errorf("email already exists"))
+		h.error(w, http.StatusBadRequest, httpx.FieldErr("email", "already exists"))
 		return
 	}
 
@@ -181,10 +181,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	updated, err := h.repo.Update(r.Context(), toUpdate)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
-			h.error(w, http.StatusNotFound, err)
+			h.error(w, http.StatusNotFound, httpx.Err("not found"))
 			return
 		}
-		h.error(w, http.StatusInternalServerError, err)
+		h.error(w, http.StatusInternalServerError, httpx.Err("internal server error"))
 		return
 	}
 
@@ -195,7 +195,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
 	candidate, err := h.repo.GetByID(r.Context(), id)
 	if err != nil {
-		h.error(w, http.StatusNotFound, err)
+		h.error(w, http.StatusNotFound, httpx.Err("not found"))
 		return
 	}
 
@@ -217,7 +217,11 @@ func (h *Handler) ok(w http.ResponseWriter, status int, data any) {
 	}
 }
 
-func (h *Handler) error(w http.ResponseWriter, status int, errs ...error) {
+func (h *Handler) error(w http.ResponseWriter, status int, err httpx.FieldError) {
+	h.errors(w, status, []httpx.FieldError{err})
+}
+
+func (h *Handler) errors(w http.ResponseWriter, status int, errs []httpx.FieldError) {
 	resp, err := httpx.MarshalError(status, errs)
 	if err != nil {
 		h.log.Error("could not marshal error response", slog.String("err", err.Error()))
