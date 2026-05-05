@@ -260,3 +260,54 @@ Expects a JSON body with the following shape:
 	"errors": ["first_name is not valid", "last_name is not valid]
 }
 ```
+
+---
+
+## Implementación
+
+### Stack
+
+**Backend** — Go 1.22, `net/http` (stdlib), PostgreSQL 16, `pgx/v5`.  
+**Frontend** — React 19, TypeScript 6 (strict), Vite 8, Tailwind CSS v4, shadcn/ui, TanStack Query v5, React Hook Form + Zod, React Router v7.  
+**Infraestructura** — Docker Compose (db + server + web), volúmenes para datos y uploads.
+
+### Decisiones de diseño
+
+- **Imágenes**: se reciben como `multipart/form-data` y se almacenan en el filesystem. La DB guarda la URL pública (`/uploads/<uuid>.jpg`). Esto evita guardar blobs en la DB y permite cachear las imágenes por HTTP.
+- **Error responses**: se devuelven como `{ field?, message }[]` en vez del formato original `string[]` para facilitar el mapeo a errores de formulario en el frontend.
+- **Paginación**: server-side, 25 registros por página. El backend devuelve `{ total, candidates, pagination: { page, per_page, total_pages } }`.
+- **Migraciones**: runner propio con `go:embed` y tabla `schema_migrations`. Sin dependencias externas.
+
+### Cómo arrancar
+
+**Requisitos**: Docker, Go 1.22+, Node.js 18+.
+
+```bash
+# 1. Clonar y configurar
+git clone <repo>
+cd code-challenge
+cp .env.example .env
+
+# 2. Instalar dependencias del workspace
+npm install
+
+# 3. Levantar todo
+npm start
+```
+
+`npm start` levanta la DB en Docker, el backend en Go y el frontend en Vite, todo en paralelo.
+
+| Servicio  | URL                   |
+|-----------|-----------------------|
+| Frontend  | http://localhost:5173 |
+| Backend   | http://localhost:8080 |
+| DB        | localhost:5433        |
+
+### Comandos individuales
+
+```bash
+make db       # solo la base de datos (Docker)
+make server   # solo el backend
+make web      # solo el frontend
+make down     # apagar contenedores
+```

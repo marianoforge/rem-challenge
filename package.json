@@ -1,0 +1,10 @@
+{
+  "name": "code-challenge",
+  "private": true,
+  "scripts": {
+    "start": "make db && concurrently --kill-others-on-fail -n server,web -c blue,green \"make server\" \"make web\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
